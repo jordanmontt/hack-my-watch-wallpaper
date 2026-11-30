@@ -1,0 +1,10 @@
+# Private working files: the patched Gadgetbridge app, its patch, notes
+local/
+*.apk
+
+# Built faces: rebuild them with the face's script (the .png next to each one is kept)
+*.bin
+
+__pycache__/
+.DS_Store
+.claude/
