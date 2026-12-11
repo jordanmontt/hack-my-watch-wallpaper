@@ -4,6 +4,7 @@ local/
 
 # Built faces: rebuild them with the face's script (the .png next to each one is kept)
 *.bin
+*.hwt
 
 __pycache__/
 .DS_Store

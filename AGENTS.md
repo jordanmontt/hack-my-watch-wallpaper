@@ -1,8 +1,8 @@
 # Hack my watch wallpaper
 
 Home-made watch faces for smart bands and watches, one folder per device, installed with
-Gadgetbridge. So far: the Redmi Smart Band 2 (`redmi_smart_band_2/`). The top
-[README.md](README.md) has the layout.
+Gadgetbridge. So far: the Redmi Smart Band 2 (`redmi_smart_band_2/`) and the Huawei Watch GT
+(`huawei_watch_gt/`, working on the owner's watch). The top [README.md](README.md) has the layout.
 
 ## A new face for the Redmi Smart Band 2, the short way
 

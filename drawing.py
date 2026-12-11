@@ -1,8 +1,10 @@
-"""Drawing for watch faces, in plain Python: a small canvas with anti-aliased shapes, seven-segment
-digits, a pixel font, scaling and PNG output. Nothing here knows about any device or file format.
+"""Drawing for watch faces, in plain Python: a small canvas with anti-aliased shapes, filled paths and
+strokes, seven-segment digits, a pixel font, a condensed stroke font, scaling and PNG output.
+Nothing here knows about any device or file format.
 
 Colours are (r, g, b) from 0 to 255. A canvas keeps every pixel as [r, g, b, alpha] from 0 to 1.
 """
+import math
 import struct
 import zlib
 
@@ -110,6 +112,169 @@ def scaled(c, w, h):
     return out
 
 
+# ---------------------------------------------------------------- filled paths and strokes
+# A contour is a list of (x, y) points, closed implicitly. A shape is a contour or a list of contours
+# filled even-odd (so a contour inside another one makes a hole). fill() paints the union of shapes.
+def _contours(shape):
+    return [shape] if shape and isinstance(shape[0][0], (int, float)) else shape
+
+
+def fill(c, shapes, color, alpha=1.0):
+    """Paint the union of `shapes`, anti-aliased (SS sub-scanlines, exact horizontal coverage)."""
+    if shapes and isinstance(shapes[0][0], (int, float)):
+        shapes = [shapes]
+    edges = []                                       # per shape: list of (y0, y1, x at y0, dx/dy)
+    ys = []
+    for shape in shapes:
+        es = []
+        for pts in _contours(shape):
+            for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+                if ay != by:
+                    if ay > by:
+                        ax, ay, bx, by = bx, by, ax, ay
+                    es.append((ay, by, ax, (bx - ax) / (by - ay)))
+                    ys += (ay, by)
+        edges.append(es)
+    if not ys:
+        return
+    xs_all = [x for shape in shapes for pts in _contours(shape) for x, _ in pts]
+    x0, x1 = max(0, int(min(xs_all))), min(c.w - 1, int(max(xs_all)) + 1)
+    for y in range(max(0, int(min(ys))), min(c.h, int(max(ys)) + 1)):
+        cov = [0.0] * (x1 - x0 + 2)
+        for sub in range(SS):
+            sy = y + (sub + 0.5) / SS
+            spans = []
+            for es in edges:
+                xs = sorted(ex + (sy - ey0) * k for ey0, ey1, ex, k in es if ey0 <= sy < ey1)
+                spans += zip(xs[0::2], xs[1::2])
+            spans.sort()
+            merged = []
+            for a, b in spans:
+                if merged and a <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], b)
+                else:
+                    merged.append([a, b])
+            for a, b in merged:
+                a, b = max(a, x0), min(b, x1 + 1)
+                px = int(a)
+                while px < b:
+                    cov[px - x0] += (min(b, px + 1) - max(a, px)) / SS
+                    px += 1
+        for i, v in enumerate(cov):
+            if v > 0.001:
+                c.blend(x0 + i, y, color, alpha * min(v, 1.0))
+
+
+def circle(cx, cy, r, n=0):
+    n = n or max(16, int(r * 2))
+    return [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+def arc(cx, cy, rx, ry, a0, a1, n=0):
+    """Points along an ellipse from angle a0 to a1 in degrees: 0 is right, 90 is up (y grows down)."""
+    n = n or max(4, int(abs(a1 - a0) / 6))
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+             cy - ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def stroke(points, t, closed=False, caps=False):
+    """Shapes for a polyline of width t: one quad per segment, round joins (and round caps if asked)."""
+    pts = points + points[:1] if closed else points
+    out = []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        length = math.hypot(bx - ax, by - ay)
+        if length == 0:
+            continue
+        nx, ny = -(by - ay) / length * t / 2, (bx - ax) / length * t / 2
+        out.append([(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)])
+    joints = pts if closed else pts[1:-1]
+    if caps and not closed:
+        joints = pts
+    out += [circle(x, y, t / 2, max(12, int(t * 1.5))) for x, y in joints]
+    return out
+
+
+# ---------------------------------------------------------------- condensed stroke font
+# Each glyph is a list of polylines inside the box (x, y, w, h), drawn with stroke width t: a bold,
+# condensed, slightly rounded face for digits and the few capitals the faces use.
+def _glyph(ch, x, y, w, h, t):
+    L, R, T, B = x + t / 2, x + w - t / 2, y + t / 2, y + h - t / 2
+    cx, M = (L + R) / 2, (T + B) / 2
+    rx = (R - L) / 2
+
+    def rounded(l, tp, r, b, rad):
+        return (arc(r - rad, tp + rad, rad, rad, 90, 0) + arc(r - rad, b - rad, rad, rad, 0, -90)
+                + arc(l + rad, b - rad, rad, rad, -90, -180) + arc(l + rad, tp + rad, rad, rad, 180, 90))
+
+    def bowl(top):                      # lower bowl of 3, 5, 6: an ellipse from `top` down to B
+        return cx, (top + B) / 2, rx, (B - top) / 2
+
+    if ch == "0":
+        p = rounded(L, T, R, B, rx * 0.9)
+        return [p + p[:1]]
+    if ch == "1":
+        s = cx + rx * 0.25
+        return [[(s - rx * 0.75, T + rx * 0.55), (s, T), (s, B + t / 2)]]
+    if ch == "2":
+        return [arc(cx, T + rx, rx, rx, 175, -25) + [(L, B), (R + t / 2, B)]]
+    if ch == "3":
+        bx, by, brx, bry = bowl(M - (B - T) * 0.04)
+        return [[(L, T), (R, T), (cx, by - bry)] + arc(bx, by, brx, bry, 90, -150)]
+    if ch == "4":
+        s, bar = L + (R - L) * 0.74, T + (B - T) * 0.68
+        return [[(s, B + t / 2), (s, T), (L, bar), (R + t / 2, bar)]]
+    if ch == "5":
+        bx, by, brx, bry = bowl(M - (B - T) * 0.06)
+        return [[(R, T), (L, T), (L, by - bry), (cx, by - bry)] + arc(bx, by, brx, bry, 90, -150)]
+    if ch == "6":
+        bx, by, brx, bry = bowl(M - (B - T) * 0.08)
+        return [arc(bx, by, brx, bry, 0, 360, 48),
+                arc(cx, T + rx, rx, rx, 30, 180) + [(L, by)]]
+    if ch == "9":
+        return [[(2 * x + w - px, 2 * y + h - py) for px, py in line] for line in _glyph("6", x, y, w, h, t)]
+    if ch == "7":
+        return [[(L - t / 2, T), (R, T), (L + (R - L) * 0.3, B + t / 2)]]
+    if ch == "8":
+        top = M - (B - T) * 0.02
+        return [arc(cx, (T + top) / 2, rx * 0.86, (top - T) / 2, 0, 360, 48),
+                arc(cx, (top + B) / 2, rx, (B - top) / 2, 0, 360, 48)]
+    if ch == "I":
+        return [[(cx, T - t / 2), (cx, B + t / 2)]]
+    if ch == "L":
+        return [[(L, T - t / 2), (L, B), (R + t / 2, B)]]
+    if ch == "M":
+        return [[(L, B + t / 2), (L, T), (cx, M + (B - T) * 0.1), (R, T), (R, B + t / 2)]]
+    if ch == "N":
+        return [[(L, B + t / 2), (L, T), (R, B), (R, T - t / 2)]]
+    if ch == "A":
+        return [[(L, B + t / 2), (cx, T), (R, B + t / 2)], [(L + rx * 0.45, M + (B - T) * 0.18), (R - rx * 0.45, M + (B - T) * 0.18)]]
+    raise KeyError(f"no glyph for {ch!r}")
+
+
+GLYPH_WIDTH = {"I": 0.25, "M": 1.2, "N": 1.0, "A": 1.0}       # relative to a digit's width
+
+
+def glyph_shapes(ch, x, y, w, h, t):
+    """Fill shapes for one character drawn in the box (x, y, w, h) with stroke width t."""
+    caps = ch in "IL"
+    return [s for line in _glyph(ch, x, y, w, h, t) for s in stroke(line, t, caps=caps)]
+
+
+def text_width(s, w, spacing):
+    return sum(w * GLYPH_WIDTH.get(ch, 1) for ch in s) + spacing * (len(s) - 1)
+
+
+def stroke_text(c, s, x, y, w, h, t, color, spacing=0, alpha=1.0):
+    """Draw `s` with the stroke font, top-left at (x, y), each digit w by h."""
+    shapes = []
+    for ch in s:
+        gw = w * GLYPH_WIDTH.get(ch, 1)
+        if ch != " ":
+            shapes += glyph_shapes(ch, x, y, gw, h, t)
+        x += gw + spacing
+    fill(c, shapes, color, alpha)
+
+
 # ---------------------------------------------------------------- seven-segment digits
 SEGMENTS = {0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc",
             7: "abc", 8: "abcdefg", 9: "abcdfg", "-": "g"}
@@ -173,7 +338,7 @@ def text(c, s, x, y, color):
 
 
 # ---------------------------------------------------------------- PNG output
-def write_png(path, c, scale=1):
+def png_bytes(c, scale=1):
     raw = bytearray()
     rgba = c.rgba_bytes()
     for y in range(c.h):
@@ -186,6 +351,9 @@ def write_png(path, c, scale=1):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", c.w * scale, c.h * scale, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+    return png + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+
+
+def write_png(path, c, scale=1):
     with open(path, "wb") as f:
-        f.write(png)
+        f.write(png_bytes(c, scale))

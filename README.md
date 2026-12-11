@@ -11,6 +11,7 @@ tools used to work that format out.
 | Device | Folder | State |
 |---|---|---|
 | Redmi Smart Band 2 (`mijia.watch.m69gl`) | [redmi_smart_band_2](redmi_smart_band_2/README.md) | Works: time, date, heart rate and steps confirmed on the band. Needs a Gadgetbridge that includes [this change](https://codeberg.org/Freeyourgadget/Gadgetbridge/pulls/7484) |
+| Huawei Watch GT and GT 2 46 mm (`HWHD02`, 454 × 454) | [huawei_watch_gt](huawei_watch_gt/README.md) | Works: the Illimani faces are on a Watch GT and look right. Any Gadgetbridge with Huawei watch face upload |
 
 ## Build a face
 
@@ -29,8 +30,8 @@ This writes `retro_lcd.bin` (the face) and `retro_lcd.png` (the face drawn back 
 
 | Path | What it is |
 |---|---|
-| `drawing.py` | Drawing shared by all devices: canvas, seven-segment digits, pixel font, PNG output |
-| `redmi_smart_band_2/` | One device: its faces, file format, tools |
+| `drawing.py` | Drawing shared by all devices: canvas, filled paths and strokes, seven-segment digits, pixel font, condensed stroke font, PNG output |
+| `redmi_smart_band_2/`, `huawei_watch_gt/` | One device each: its faces, file format, tools |
 | `docs/new-device.md` | How the format of a device was worked out, as steps to repeat for another one |
 | `tests/` | `python3 -B -m unittest discover -s tests` (no network needed) |
 | `AGENTS.md` | Short instructions for AI coding agents working in this repository |
