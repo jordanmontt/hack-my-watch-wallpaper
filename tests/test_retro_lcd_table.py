@@ -86,6 +86,14 @@ class RetroLcdTableFile(unittest.TestCase):
         self.assertLess(y, y_steps + h_steps)
         self.assertLess(y_steps, y + h)
 
+    def test_small_seven_has_a_top_bar_that_tells_it_from_one(self):
+        for name in ("battery", "hr", "steps", "day", "month"):
+            _, _, w, h, t, _, _ = retro_lcd_table.BLOCKS[name]
+            seven = retro_lcd_table.digit(7, w, h, t)
+            row = seven.px[(retro_lcd_table.d.MARGIN + 1) * seven.w:][:seven.w]
+            with self.subTest(number=name):
+                self.assertEqual(sum(p[3] > 0.9 for p in row), w)
+
     def test_weekday_is_three_letters_as_tall_as_the_date(self):
         for name in retro_lcd_table.WEEKDAYS:
             self.assertEqual(len(name), 3)
@@ -116,6 +124,33 @@ class RetroLcdTableFile(unittest.TestCase):
         self.assertEqual([f.NAMES.get(p) for p, *_ in found],
                          ["background", "battery number", "month", "date delimiter", "day", "weekday images", "AM/PM images", "hour tens", "hour ones",
                           "minute tens", "minute ones", "steps number", "heart rate empty", "heart rate number"])
+
+
+class SecondsVersion(unittest.TestCase):
+    """The same face with the seconds where the other has AM/PM."""
+    @classmethod
+    def setUpClass(cls):
+        cls.data = retro_lcd_table.build(seconds=True)
+
+    def test_seconds_take_the_place_of_am_pm(self):
+        self.assertEqual(self.data[f.AM_PM_IMAGES:f.AM_PM_IMAGES + 13], bytes(13))
+        self.assertEqual(self.data[f.FLAGS_AT + 17], 0x80)
+        self.assertEqual(self.data[f.FLAGS_AT + 18], 0xDB)
+        x_steps, y_steps, w_steps, _, _, _ = f.entry(self.data, f.STEPS)
+        for at in (f.SECOND_TENS, f.SECOND_ONES):
+            x, y, w, h, count, _ = f.entry(self.data, at)
+            self.assertEqual((y, count), (y_steps, 10))
+            self.assertGreater(x, x_steps + 5 * w_steps)
+
+    def test_it_has_its_own_title(self):
+        title = b"Retro LCD seconds"
+        self.assertEqual(self.data[f.TITLE_AT:f.TITLE_AT + len(title)], title)
+
+    def test_file_read_back_looks_like_the_design(self):
+        drawn = retro_lcd_table.render_preview(seconds=True)
+        read_back = f.redraw(self.data, retro_lcd_table.sample_values(seconds=True))
+        worst = max(abs(a - b) for p, q in zip(drawn.px, read_back.px) for a, b in zip(p[:3], q[:3]))
+        self.assertLessEqual(worst, 1 / 31 + 1e-9)
 
 
 if __name__ == "__main__":

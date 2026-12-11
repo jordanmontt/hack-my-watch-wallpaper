@@ -38,7 +38,7 @@ Flag bytes are counted from `0x64`.
 | `0x07E` | background | always |
 | `0x098`, `0x0BF`, `0x0CC` | battery: level images (11), `%` image, number (3 digits) | byte 14: `0x80`, `0x10`, `0x08` |
 | `0x108`, `0x119`, `0x126` | month (2 digits), delimiter image, day (2 digits) | byte 15: `0x80` month, `0x40` delimiter, `0x20` day |
-| `0x173`, `0x180` | weekday images (21: Monday to Sunday in English, then simplified and traditional Chinese), AM/PM images (6: AM and PM, in the same three languages) | byte 17: `0x80`, `0x40` |
+| `0x173`, `0x180` | weekday images (21: Monday to Sunday in English, then simplified and traditional Chinese), AM/PM images (6: AM and PM, in the same three languages; the band shows none when it displays 24 hours) | byte 17: `0x80`, `0x40` |
 | `0x18D`, `0x19A`, `0x1A7`, `0x1B4`, `0x1C1` | hour tens, hour ones, colon, minute tens, minute ones | byte 18: `0xD8` for the four digits, `0x20` colon |
 | `0x1DB`, `0x1E8` | seconds tens, ones | byte 18: `0x03` |
 | `0x1F5`, `0x229` | steps: progress images (11), number (5 digits) | byte 19: `0x80`, `0x08` |
@@ -56,7 +56,7 @@ Other flag bytes:
 - Bytes 7–13: `00 00 00 00 04 70 40` in every official face (two end in `80`).
 - Byte 24: `0x10` in 89 of 98 faces. The others have `0xD0` or `0xF0`, probably for analog hands.
 
-The flags of `faces/retro_lcd.py` and of `faces/retro_lcd_table.py`:
+The flags of `faces/retro_lcd.py` and of `faces/retro_lcd_table.py` (with AM/PM):
 
     01 40 80 80 00 00 40 00 00 00 00 04 70 40 00 e0 00 00 d8 08 30 00 00 00 10 00
     01 20 80 80 20 20 40 00 00 00 00 04 70 40 08 e0 00 c0 d8 08 30 00 00 00 10 00

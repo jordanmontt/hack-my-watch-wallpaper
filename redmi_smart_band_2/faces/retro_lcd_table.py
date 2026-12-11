@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The "Retro LCD table" face for the Redmi Smart Band 2: grey-green LCD, weekday and date,
-big hour over minute, and a table of battery, heart rate, steps and AM/PM.
+big hour over minute, and a table of battery, heart rate, steps and AM/PM or seconds.
 
     python3 -B -m redmi_smart_band_2.faces.retro_lcd_table      (from the top folder of the repository)
 
 writes, next to this file:
-    retro_lcd_table.bin    the face file for Gadgetbridge's installer
-    retro_lcd_table.png    the face drawn back from that file, 3x enlarged: look at it before installing
+    retro_lcd_table.bin            the face with AM/PM. The band marks neither when it shows 24 hours
+    retro_lcd_table_seconds.bin    the face with the seconds instead
+and, for each, a .png drawn back from the file, 3x enlarged: look at it before installing.
 """
 import os
 
@@ -14,16 +15,16 @@ import drawing as d
 from redmi_smart_band_2 import face_format as f
 
 OUT = os.path.dirname(os.path.abspath(__file__))
-FILE = "retro_lcd_table"            # name of the .bin and .png written
+FILE, FILE_SECONDS = "retro_lcd_table", "retro_lcd_table_seconds"      # names of the .bin and .png written
 
 # ---------------------------------------------------------------- design
-NAME = "Retro LCD table"                # shown in Gadgetbridge's list of faces
+NAME, NAME_SECONDS = "Retro LCD table", "Retro LCD seconds"     # shown in Gadgetbridge's list of faces
 NUMBER = 777                      # the band's ID for the face is 269210000 + this; official faces use 1-122
 BG = (0xAB, 0xB3, 0x94)           # grey-green LCD
 INK = (0x1D, 0x24, 0x19)          # lit segments, lines, labels
 GHOST_ALPHA = 0.08                # unlit segments
 SAMPLE = {"hour": "10", "minute": "08", "day": "28", "month": "11", "hr": " 72", "steps": " 4914",
-          "weekday": "5", "battery": " 80", "am_pm": "0"}    # Saturday
+          "weekday": "5", "battery": " 80", "am_pm": "0", "second": "36"}    # Saturday
 
 # Digit blocks: x, y, digit width, digit height, stroke, gap between digits, digit count
 BLOCKS = {
@@ -35,6 +36,7 @@ BLOCKS = {
     "battery": (39, 239, 8, 23, 2.8, 2, 3),
     "hr":     (126, 239, 8, 23, 2.8, 2, 3),
     "steps":  (33, 280, 8, 23, 2.8, 2, 5),
+    "second": (136, 280, 8, 23, 2.8, 2, 2),     # only in the version with seconds
 }
 
 # Monday first, as the band counts. The band has a set of names for each of three languages
@@ -47,6 +49,8 @@ AM_PM_LETTER, AM_PM_STEP = (10, 17, 2.6), 13       # width, height, stroke; step
 BOLT = ["...XX.", "..XX..", ".XX...", "XXXXXX", "...XX.", "..XX..", ".XX..."]
 HEART = [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."]
 SHOE = [".XX....", ".XX....", ".XXX...", ".XXXXX.", "XXXXXXX", "XXXXXXX"]
+
+CLOCK = ["..XXX..", "...X...", ".XXXXX.", "XXX.XXX", "XXX..XX", "XXXXXXX", ".XXXXX."]
 
 # Flag bytes (see FORMAT.md). Right-aligned: a short number stays on the unlit "8"s and, for the
 # battery, next to its "%".
@@ -66,6 +70,20 @@ FLAGS = bytes((
     0x00,                               # calories: none
     0, 0, 0x10, 0,
 ))
+FLAGS_SECONDS = FLAGS[:17] + bytes((0x80, 0xDB)) + FLAGS[19:]      # weekday without AM/PM; second tens/ones
+
+
+def blocks(seconds):
+    return [name for name in BLOCKS if seconds or name != "second"]
+
+
+def digit(value, w, h, t):
+    """A lit digit. A small 7 gets a straight bar on top: its segment alone is too short, and the
+    7 looks like a 1 on the band."""
+    c = d.digit_frame(value, w, h, t, INK)
+    if value == 7 and w <= 12:
+        c.rect(d.MARGIN, d.MARGIN, w, 3, INK)
+    return c
 
 
 def block_positions(name):
@@ -76,7 +94,7 @@ def block_positions(name):
     return [(x - d.MARGIN + i * (fw + spacing), y - d.MARGIN) for i in range(n)], spacing
 
 
-def background():
+def background(seconds=False):
     c = d.Canvas(f.W, f.H, BG)
     c.rounded_ring(7, 7, 158, 306, 10, 1.5, INK)
     c.rect(16, 39.5, 140, 1, INK)
@@ -89,9 +107,12 @@ def background():
     d.pixels(c, SHOE, 16, 286, 2, INK)
     d.pixels(c, BOLT, 17, 244, 2, INK)
     d.text(c, "%", 71, 244, INK, 2)
-    for word, x in AM_PM:
-        am_pm_word(c, word, x, GHOST_ALPHA * 1.5)
-    for name in BLOCKS:                              # unlit "8" behind every digit
+    if seconds:
+        d.pixels(c, CLOCK, 92, 284, 2, INK)
+    else:
+        for word, x in AM_PM:
+            am_pm_word(c, word, x, GHOST_ALPHA * 1.5)
+    for name in blocks(seconds):                              # unlit "8" behind every digit
         x, y, w, h, t, gap, n = BLOCKS[name]
         ghost = d.digit_frame(8, w, h, t, INK)
         for p in ghost.px:
@@ -124,17 +145,18 @@ def am_pm_frame(i, bg):
     return d.crop(c, *AM_PM_AT, *AM_PM_SIZE)
 
 
-def render_preview():
+def render_preview(seconds=False):
     """The face with the sample values, drawn directly (not through the file)."""
-    c = background()
+    c = background(seconds)
     c.blit(weekday_frame(int(SAMPLE["weekday"]), c), *WEEKDAY_AT)
-    c.blit(am_pm_frame(int(SAMPLE["am_pm"]), c), *AM_PM_AT)
-    for name in BLOCKS:
+    if not seconds:
+        c.blit(am_pm_frame(int(SAMPLE["am_pm"]), c), *AM_PM_AT)
+    for name in blocks(seconds):
         value = SAMPLE[name]
         _, _, w, h, t, _, _ = BLOCKS[name]
         for (px, py), ch in zip(block_positions(name)[0], value):
             if ch != " ":
-                c.blit(d.digit_frame(int(ch), w, h, t, INK), px, py)
+                c.blit(digit(int(ch), w, h, t), px, py)
     return c
 
 
@@ -148,31 +170,32 @@ def digit_frames(name, bg):
     fw, fh = d.frame_size(w, h)
     px, py = positions[0]
     frames = []
-    for digit in range(10):
+    for value in range(10):
         c = d.Canvas(fw + spacing, fh)
         c.blit(bg, -px, -py)
-        c.blit(d.digit_frame(digit, w, h, t, INK), 0, 0)
+        c.blit(digit(value, w, h, t), 0, 0)
         frames.append(c)
     return (px, py), frames
 
 
-def frame_at(name, digit, bg, pos):
+def frame_at(name, value, bg, pos):
     x, y, w, h, t, gap, n = BLOCKS[name]
     fw, fh = d.frame_size(w, h)
     c = d.Canvas(fw, fh)
     c.blit(bg, -pos[0], -pos[1])
-    c.blit(d.digit_frame(digit, w, h, t, INK), 0, 0)
+    c.blit(digit(value, w, h, t), 0, 0)
     return c
 
 
-def build():
+def build(seconds=False):
     """-> the bytes of the face file."""
-    bg = background()
-    face = f.Face(NAME, NUMBER, FLAGS)
+    bg = background(seconds)
+    face = f.Face(NAME_SECONDS if seconds else NAME, NUMBER, FLAGS_SECONDS if seconds else FLAGS)
     face.widget(f.BACKGROUND, 0, 0, [bg])
 
     face.widget(f.WEEKDAY_IMAGES, *WEEKDAY_AT, [weekday_frame(i, bg) for i in range(7)] * 3)
-    face.widget(f.AM_PM_IMAGES, *AM_PM_AT, [am_pm_frame(i, bg) for i in range(2)] * 3)
+    if not seconds:
+        face.widget(f.AM_PM_IMAGES, *AM_PM_AT, [am_pm_frame(i, bg) for i in range(2)] * 3)
     (x, y), frames = digit_frames("battery", bg)
     face.widget(f.BATTERY, x, y, frames, digits=3)
 
@@ -184,9 +207,12 @@ def build():
     gap_x = dx + 2 * day[0].w                                    # the dot between day and month
     face.widget(f.DELIMITER, gap_x, dy, [d.crop(bg, gap_x, dy, mx - gap_x, day[0].h)])
 
-    for name, slots in (("hour", (f.HOUR_TENS, f.HOUR_ONES)), ("minute", (f.MINUTE_TENS, f.MINUTE_ONES))):
+    slots_of = {"hour": (f.HOUR_TENS, f.HOUR_ONES), "minute": (f.MINUTE_TENS, f.MINUTE_ONES)}
+    if seconds:
+        slots_of["second"] = (f.SECOND_TENS, f.SECOND_ONES)
+    for name, slots in slots_of.items():
         for at, pos in zip(slots, block_positions(name)[0]):
-            face.widget(at, pos[0], pos[1], [frame_at(name, digit, bg, pos) for digit in range(10)])
+            face.widget(at, pos[0], pos[1], [frame_at(name, value, bg, pos) for value in range(10)])
 
     (x, y), frames = digit_frames("steps", bg)
     face.widget(f.STEPS, x, y, frames, digits=5)
@@ -198,25 +224,31 @@ def build():
     for i in range(3):
         empty.blit(d.digit_frame("-", w, h, t, INK), i * frames[0].w, 0)
     face.widget(f.HEART_EMPTY, x, y, [empty])
-    return face.data(d.scaled(render_preview(), *f.PREVIEW_SIZE))
+    return face.data(d.scaled(render_preview(seconds), *f.PREVIEW_SIZE))
 
 
-def sample_values():
+def sample_values(seconds=False):
     """What redraw() should show: the sample values, keyed by table position."""
-    return {f.DAY: SAMPLE["day"], f.MONTH: SAMPLE["month"], f.STEPS: SAMPLE["steps"], f.HEART: SAMPLE["hr"],
+    values = {f.DAY: SAMPLE["day"], f.MONTH: SAMPLE["month"], f.STEPS: SAMPLE["steps"], f.HEART: SAMPLE["hr"],
             f.HOUR_TENS: SAMPLE["hour"][0], f.HOUR_ONES: SAMPLE["hour"][1],
             f.MINUTE_TENS: SAMPLE["minute"][0], f.MINUTE_ONES: SAMPLE["minute"][1],
-            f.WEEKDAY_IMAGES: SAMPLE["weekday"], f.AM_PM_IMAGES: SAMPLE["am_pm"], f.BATTERY: SAMPLE["battery"],
+            f.WEEKDAY_IMAGES: SAMPLE["weekday"], f.BATTERY: SAMPLE["battery"],
             f.DELIMITER: None}
+    if seconds:
+        values.update({f.SECOND_TENS: SAMPLE["second"][0], f.SECOND_ONES: SAMPLE["second"][1]})
+    else:
+        values[f.AM_PM_IMAGES] = SAMPLE["am_pm"]
+    return values
 
 
 def main():
-    data = build()
-    path = os.path.join(OUT, FILE + ".bin")
-    with open(path, "wb") as out:
-        out.write(data)
-    d.write_png(os.path.join(OUT, FILE + ".png"), f.redraw(data, sample_values()), 3)
-    print(f"wrote {path} ({len(data)} bytes)")
+    for file, seconds in ((FILE, False), (FILE_SECONDS, True)):
+        data = build(seconds)
+        path = os.path.join(OUT, file + ".bin")
+        with open(path, "wb") as out:
+            out.write(data)
+        d.write_png(os.path.join(OUT, file + ".png"), f.redraw(data, sample_values(seconds)), 3)
+        print(f"wrote {path} ({len(data)} bytes)")
 
 
 if __name__ == "__main__":

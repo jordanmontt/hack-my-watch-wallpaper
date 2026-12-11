@@ -6,7 +6,7 @@ Faces for the Redmi Smart Band 2 (hardware M2225B1, model code `mijia.watch.m69g
 | File | What it is |
 |---|---|
 | `faces/retro_lcd.py` | The example face. Your own faces go next to it |
-| `faces/retro_lcd_table.py` | The same style with weekday, date, and a table of battery, heart rate, steps and AM/PM |
+| `faces/retro_lcd_table.py` | The same style with weekday, date, and a table of battery, heart rate, steps and AM/PM; it also writes a version with seconds, for a band that shows 24 hours |
 | `face_format.py` | Writes a face in the band's file format and reads it back |
 | `FORMAT.md` | The file format |
 | `face_lab.py` | Looks inside official faces from Xiaomi's store (for studying the format) |
