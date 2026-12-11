@@ -4,11 +4,22 @@
 # Needs: phone unlocked, USB debugging on, the band connected in a Gadgetbridge that knows this
 # band's face format (the patched build, or an official one that includes the change).
 # It uses the Gadgetbridge that is installed and switched on; set APP=<package> to choose.
-# The button texts below are French, the language of the phone this was written on: change them
-# to your phone's language (the lines that call tap or grep with a quoted text).
+# The buttons are found by their text, in English, Spanish or French (FACES to DOWNLOADS below).
 # Doing it by hand instead is four taps: see "Install it" in README.md.
 set -e
 [ -f "$1" ] || { echo "usage: $0 face.bin"; exit 1; }
+[ "$(adb get-state 2>/dev/null)" = "device" ] || {
+  echo "no phone over adb: plug it in, unlock it and accept the USB debugging prompt"; exit 1; }
+
+# Regular expressions for the lines that screen() prints.
+FACES='(Installed watchfaces|Esferas instaladas|Cadrans installés)'
+APPS="(App Manager|Gestor de aplicaciones|Gestionnaire d'application)"
+CONNECTED='device_status [|] (Connected|Conectado|Connecté)'
+DISCONNECTED='device_status [|] (Not connected|No conectado|Non connecté)'
+INSTALL='[|] (Install|Instalar|Installer)( [|]|$)'
+ROOTS='(Show roots|Mostrar raíces|Afficher les répertoires racines)'
+DOWNLOADS='title [|] (Downloads?|Descargas|Téléchargements) [|]'
+
 if [ -z "$APP" ]; then   # patched build first, then the official app (F-Droid), then the nightly
   enabled=$(adb shell pm list packages -e --user "$(adb shell am get-current-user | tr -d '\r')" nodomain.freeyourgadget.gadgetbridge | tr -d '\r')
   for p in nodomain.freeyourgadget.gadgetbridge.nightly_nopebble nodomain.freeyourgadget.gadgetbridge \
@@ -32,9 +43,9 @@ for n in ET.fromstring(sys.stdin.read()).iter("node"):
     print(f"({(x1 + x2) // 2},{(y1 + y2) // 2}) {rid} | {text} | {desc}")'
 }
 
-tap() {      # tap the first element whose line contains $1
+tap() {      # tap the first element whose line matches $1
   for try in 1 2 3 4 5; do
-    line=$(screen | grep -F -- "$1" | head -1)
+    line=$(screen | grep -E -- "$1" | head -1)
     if [ -n "$line" ]; then
       adb shell input tap $(echo "$line" | sed -E 's/^\(([0-9]+),([0-9]+)\).*/\1 \2/' | tr ' ' '\n')
       echo "tapped: $1"
@@ -48,22 +59,25 @@ tap() {      # tap the first element whose line contains $1
 adb push "$1" "/sdcard/Download/$name" >/dev/null 2>&1
 adb shell am force-stop com.android.documentsui 2>/dev/null || true
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 2
-if ! screen | grep -q "Cadrans installés"; then
+if ! screen | grep -qE "$FACES"; then
   tap "bottom_nav_devices"; sleep 1
-  if screen | grep -q "device_status | Non connecté"; then   # tapping the band's card connects it
+  if [ "$(screen | grep -c "device_name |")" -gt 1 ]; then
+    echo "Gadgetbridge has several devices: install by hand (see README.md)"; exit 1
+  fi
+  if screen | grep -qE "$DISCONNECTED"; then   # tapping the band's card connects it
     tap "device_name"
     for try in 1 2 3 4 5 6 7 8; do
       sleep 5
-      screen | grep -q "device_status | Connecté" && break
+      screen | grep -qE "$CONNECTED" && break
     done
-    screen | grep -q "device_status | Connecté" || { echo "the band did not connect"; exit 1; }
+    screen | grep -qE "$CONNECTED" || { echo "the band did not connect"; exit 1; }
   fi
-  tap "Gestionnaire d'application"; sleep 2
+  tap "$APPS"; sleep 2
 fi
-tap "| Installer"; sleep 4
-tap "Afficher les répertoires racines"; sleep 2
-tap "title | Téléchargements"; sleep 2
-tap "title | $name"; sleep 3
+tap "$INSTALL"; sleep 4
+tap "$ROOTS"; sleep 2
+tap "$DOWNLOADS"; sleep 2
+tap "title [|] $name"; sleep 3
 screen | grep -E "item_details|infoTextView" | cut -c1-200
 tap "installConfirmationCheckBox"; sleep 1
 tap "installButton"

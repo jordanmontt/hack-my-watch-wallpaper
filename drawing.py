@@ -313,6 +313,37 @@ def digit_frame(d, w, h, t, color):
     return c
 
 
+# Letters in the same style. Beyond the digits' seven segments: s is an unbroken left side with square
+# corners, which tells B and D from 8 and 0; i and l are the upper and lower
+# halves of a centre bar; h and j run from the top corners to the middle, k from the middle to the
+# bottom right corner; p and q run from the sides' middle to the bottom centre.
+LETTERS = {"A": "abcefg", "B": "abcdgs", "D": "abcds", "E": "adefg", "I": "adil", "J": "bcde", "L": "def",
+           "M": "bcefhj", "N": "bcefhk", "O": "abcdef", "P": "abefg", "R": "abefgk", "S": "afgcd", "U": "bcdef", "V": "bfpq"}
+
+
+def _slant(x1, y1, x2, y2, t):
+    return [(x1 - t / 2, y1), (x1 + t / 2, y1), (x2 + t / 2, y2), (x2 - t / 2, y2)]
+
+
+def letter_polys(x, y, w, h, t):
+    g, mid, cx = t * 0.12, y + h / 2, x + w / 2
+    L, R, T, B = x + t / 2, x + w - t / 2, y + t / 2, y + h - t / 2
+    polys = segment_polys(x, y, w, h, t)
+    polys.update(s=[(x, y), (x + t, y), (x + t, y + h), (x, y + h)], i=_v(cx, T + g, mid - g, t), l=_v(cx, mid + g, B - g, t),
+                 h=_slant(L, T, cx, mid, t), j=_slant(R, T, cx, mid, t), k=_slant(cx, mid, R, B, t),
+                 p=_slant(L, mid, cx, y + h, t), q=_slant(R, mid, cx, y + h, t))
+    return polys
+
+
+def letter_frame(ch, w, h, t, color):
+    fw, fh = frame_size(w, h)
+    c = Canvas(fw, fh)
+    for k, pts in letter_polys(MARGIN, MARGIN, w, h, t).items():
+        if k in LETTERS[ch]:
+            c.polygon(pts, color)
+    return c
+
+
 # ---------------------------------------------------------------- pixel art
 # 5 x 7 letters. Only the letters the faces use so far: add more as a face needs them.
 FONT = {
@@ -322,6 +353,7 @@ FONT = {
     "S": [".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."],
     "T": ["XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."],
     "E": ["XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"],
+    "%": ["XX..X", "XX..X", "...X.", "..X..", ".X...", "X..XX", "X..XX"],
 }
 
 
@@ -332,9 +364,9 @@ def pixels(c, rows, x, y, s, color):
                 c.rect(x + i * s, y + j * s, s, s, color)
 
 
-def text(c, s, x, y, color):
+def text(c, s, x, y, color, scale=1):
     for i, ch in enumerate(s):
-        pixels(c, FONT[ch], x + i * 6, y, 1, color)
+        pixels(c, FONT[ch], x + i * 6 * scale, y, scale, color)
 
 
 # ---------------------------------------------------------------- PNG output

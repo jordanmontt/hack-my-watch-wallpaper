@@ -6,6 +6,7 @@ Faces for the Redmi Smart Band 2 (hardware M2225B1, model code `mijia.watch.m69g
 | File | What it is |
 |---|---|
 | `faces/retro_lcd.py` | The example face. Your own faces go next to it |
+| `faces/retro_lcd_table.py` | The same style with weekday, date, and a table of battery, heart rate, steps and AM/PM |
 | `face_format.py` | Writes a face in the band's file format and reads it back |
 | `FORMAT.md` | The file format |
 | `face_lab.py` | Looks inside official faces from Xiaomi's store (for studying the format) |
@@ -74,8 +75,8 @@ zsh redmi_smart_band_2/install_face.sh redmi_smart_band_2/faces/retro_lcd.bin
 ```
 
 The script finds the Gadgetbridge that is installed and switched on. It taps buttons by their
-text, which is **French** in the script, the language of the phone it was written on: change the
-quoted texts to your phone's language. Or do it by hand:
+text, in **English, Spanish or French**: for another language, add the texts at the top of the
+script. With several devices in Gadgetbridge, or if the script stops, do it by hand:
 
 1. Copy the `.bin` to the phone's Downloads folder.
 2. Gadgetbridge → Devices → the band's **App manager** icon → the round **Install** button → pick
@@ -99,7 +100,8 @@ new one needs the official app and a Xiaomi account.
 
 ## Open questions
 
-- Which of the alignment values `0x00` / `0x20` is right-aligned (the example uses `0x00`).
+- Whether the band can show blood oxygen on a face: no official face does, and the one unknown
+  widget found does not follow the measurement ([FORMAT.md](FORMAT.md)).
 - Whether Gadgetbridge can also install photo-style faces (type 2): not tried.
 - The two checksums of the store's wrapper ([FORMAT.md](FORMAT.md)). Not needed: the band takes
   the unwrapped file.

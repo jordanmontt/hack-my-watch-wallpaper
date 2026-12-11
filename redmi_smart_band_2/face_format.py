@@ -116,5 +116,7 @@ def redraw(data, values):
             out.blit(image(off, w, h), x, y)
             continue
         for i, ch in enumerate(text):
+            if ch == " ":                        # a place the number leaves empty
+                continue
             out.blit(image(off, w, h, int(ch)), x + i * w, y)
     return out

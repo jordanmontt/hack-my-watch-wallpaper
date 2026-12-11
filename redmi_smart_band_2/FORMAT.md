@@ -38,7 +38,7 @@ Flag bytes are counted from `0x64`.
 | `0x07E` | background | always |
 | `0x098`, `0x0BF`, `0x0CC` | battery: level images (11), `%` image, number (3 digits) | byte 14: `0x80`, `0x10`, `0x08` |
 | `0x108`, `0x119`, `0x126` | month (2 digits), delimiter image, day (2 digits) | byte 15: `0x80` month, `0x40` delimiter, `0x20` day |
-| `0x173`, `0x180` | weekday images (21 = 7 × 3 languages), AM/PM images (6) | byte 17: `0x80`, `0x40` |
+| `0x173`, `0x180` | weekday images (21: Monday to Sunday in English, then simplified and traditional Chinese), AM/PM images (6: AM and PM, in the same three languages) | byte 17: `0x80`, `0x40` |
 | `0x18D`, `0x19A`, `0x1A7`, `0x1B4`, `0x1C1` | hour tens, hour ones, colon, minute tens, minute ones | byte 18: `0xD8` for the four digits, `0x20` colon |
 | `0x1DB`, `0x1E8` | seconds tens, ones | byte 18: `0x03` |
 | `0x1F5`, `0x229` | steps: progress images (11), number (5 digits) | byte 19: `0x80`, `0x08` |
@@ -48,15 +48,28 @@ Flag bytes are counted from `0x64`.
 Other flag bytes:
 
 - Byte 0: face type.
-- Bytes 1–3: number modes for battery, month and day. Official faces have `40 80 80`.
-- Bytes 4–6: alignment of the steps, heart rate and calories numbers. `0x40` centres the number.
-  `0x00` and `0x20` are left and right; **which is which is not confirmed**.
-- Bytes 7–13: `00 00 00 00 04 70 40` in every official face.
-- Byte 24: `0x10` in every official face.
+- Bytes 1–6: how the battery, month, day, steps, heart rate and calories numbers are laid out.
+  `0x00` left, `0x20` right, `0x40` centred. This comes from official faces: the icon sits left of
+  the `0x00` numbers and right of the `0x20` ones. Bit `0x80` probably adds leading zeros: month
+  and day have `0x80` in all 98 digital faces that could be read. Right alignment without
+  leading zeros (`0x20`) is confirmed on the band.
+- Bytes 7–13: `00 00 00 00 04 70 40` in every official face (two end in `80`).
+- Byte 24: `0x10` in 89 of 98 faces. The others have `0xD0` or `0xF0`, probably for analog hands.
 
-The flags of the example face:
+The flags of `faces/retro_lcd.py` and of `faces/retro_lcd_table.py`:
 
     01 40 80 80 00 00 40 00 00 00 00 04 70 40 00 e0 00 00 d8 08 30 00 00 00 10 00
+    01 20 80 80 20 20 40 00 00 00 00 04 70 40 08 e0 00 c0 d8 08 30 00 00 00 10 00
+
+Not found: a blood oxygen widget. None of the 98 readable digital faces shows it. Positions
+`0xA5`, `0x202`, `0x20F`, `0x2AB` and `0x2B8` hold label images, one per language.
+
+Tried on the band (firmware 2.1.78), in space that every official face leaves empty:
+
+- Byte 22 turns on a widget of unknown meaning: level images at `0x2F9` (`0x80`), label images at
+  `0x306` and `0x313` (`0x40`, `0x20`), number at `0x320` (3 digits, `0x10`). It read 100 both
+  before and after a blood oxygen measurement with another result, so **do not present it as blood oxygen**.
+- Byte 16 with images at `0x137`, and byte 23 with images at `0x343`, showed nothing.
 
 ## The store's wrapper
 
